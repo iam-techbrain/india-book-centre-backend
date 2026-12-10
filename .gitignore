@@ -1,0 +1,12 @@
+node_modules/
+# Database files allowed to be tracked for repo sync:
+# data/*.db
+# data/*.sqlite
+# data/*.sqlite3
+# *.db
+# *.sqlite
+*.db-journal
+*.db-wal
+*.db-shm
+.env
+*.log
