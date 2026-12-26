@@ -609,6 +609,8 @@ router.get('/', async (req, res) => {
         paid_amount: parseFloat(s.paid_amount) || 0,
         due_amount: parseFloat(s.due_amount) || 0,
         payment_status: s.payment_status,
+        payment_mode: s.payment_mode || 'CASH',
+        transaction_no: s.transaction_no || '',
         delivery_status: s.delivery_status,
         remarks: s.remarks,
         items_checklist: items
@@ -677,6 +679,8 @@ router.post('/', async (req, res) => {
       concession,
       concession_reason,
       paid_amount,
+      payment_mode,
+      transaction_no,
       remarks
     } = req.body;
 
@@ -779,6 +783,8 @@ router.post('/', async (req, res) => {
       paid_amount: parsedPaid,
       due_amount: calculatedDue,
       payment_status: paymentStatus,
+      payment_mode: payment_mode ? payment_mode.toString().trim().toUpperCase() : 'CASH',
+      transaction_no: transaction_no ? transaction_no.toString().trim() : null,
       remarks: remarks ? remarks.trim() : null
     };
 
@@ -834,7 +840,7 @@ router.patch('/:id/checklist', async (req, res) => {
       return sendError(res, 'Student record not found', 404);
     }
 
-    const { checked_items, items, concession, concession_reason, paid_amount, remarks } = req.body;
+    const { checked_items, items, concession, concession_reason, paid_amount, payment_mode, transaction_no, remarks } = req.body;
 
     const existingMap = await getStudentItemsMap([student.id]);
     const existingRows = existingMap.get(student.id) || [];
@@ -987,6 +993,8 @@ router.patch('/:id/checklist', async (req, res) => {
       paid_amount: newPaidAmount,
       due_amount: newDueAmount,
       payment_status: paymentStatus,
+      payment_mode: payment_mode !== undefined ? (payment_mode ? payment_mode.toString().trim().toUpperCase() : 'CASH') : (student.payment_mode || 'CASH'),
+      transaction_no: transaction_no !== undefined ? (transaction_no ? transaction_no.toString().trim() : null) : student.transaction_no,
       remarks: remarks !== undefined ? remarks : student.remarks
     });
 
@@ -1019,6 +1027,8 @@ router.patch('/:id/checklist', async (req, res) => {
       paid_amount: newPaidAmount,
       due_amount: newDueAmount,
       payment_status: paymentStatus,
+      payment_mode: student.payment_mode || 'CASH',
+      transaction_no: student.transaction_no || '',
       items: currentItems
     }, `Checklist updated for ${student.student_name}! Issued: ${statusCounts.issued_count}, Pending: ${statusCounts.pending_count}, Declined: ${statusCounts.declined_count}. Total: ₹${newTotalPayment}`, 200);
   } catch (error) {
@@ -1141,6 +1151,8 @@ router.get('/school-list', async (req, res) => {
         paid_amount: parseFloat(s.paid_amount) || 0,
         due_amount: parseFloat(s.due_amount) || 0,
         payment_status: s.payment_status,
+        payment_mode: s.payment_mode || 'CASH',
+        transaction_no: s.transaction_no || '',
         delivery_status: s.delivery_status,
         remarks: s.remarks
       };

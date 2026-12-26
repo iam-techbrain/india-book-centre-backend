@@ -29,6 +29,14 @@ const School = sequelize.define('School', {
     type: DataTypes.STRING,
     defaultValue: 'NCERT'
   },
+  bundle_employee_id: {
+    type: DataTypes.INTEGER,
+    allowNull: true
+  },
+  bundle_employee_name: {
+    type: DataTypes.STRING,
+    allowNull: true
+  },
   status: {
     type: DataTypes.STRING,
     defaultValue: 'ACTIVE'

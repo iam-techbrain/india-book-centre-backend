@@ -107,6 +107,15 @@ const Student = sequelize.define('Student', {
     type: DataTypes.STRING,
     defaultValue: 'UNPAID'
   },
+  payment_mode: {
+    type: DataTypes.STRING,
+    allowNull: true,
+    defaultValue: 'CASH'
+  },
+  transaction_no: {
+    type: DataTypes.STRING,
+    allowNull: true
+  },
   delivery_status: {
     type: DataTypes.STRING,
     defaultValue: 'PENDING'

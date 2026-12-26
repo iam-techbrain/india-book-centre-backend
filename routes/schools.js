@@ -53,7 +53,7 @@ router.get('/:id', async (req, res) => {
 // Register a new school profile
 router.post('/', async (req, res) => {
   try {
-    const { code, name, address, board_type, curriculum, status, date } = req.body;
+    const { code, name, address, board_type, curriculum, status, date, bundle_employee_id, bundle_employee_name } = req.body;
 
     if (!code || !name) {
       return sendError(res, 'School code and school name are required', 400);
@@ -67,12 +67,24 @@ router.post('/', async (req, res) => {
       return sendError(res, `School with code "${cleanCode}" already exists (${existing.name})`, 409);
     }
 
+    let resolvedEmpId = bundle_employee_id ? parseInt(bundle_employee_id) : null;
+    let resolvedEmpName = bundle_employee_name ? bundle_employee_name.trim() : null;
+    if (resolvedEmpId && !isNaN(resolvedEmpId)) {
+      const emp = await User.findByPk(resolvedEmpId);
+      if (emp) resolvedEmpName = emp.name;
+      else resolvedEmpId = null;
+    } else {
+      resolvedEmpId = null;
+    }
+
     const newSchool = await School.create({
       code: cleanCode,
       name: name.trim(),
       address: address ? address.trim() : null,
       board_type: board_type ? board_type.trim().toUpperCase() : 'CBSE',
       curriculum: curriculum ? curriculum.trim() : 'NCERT',
+      bundle_employee_id: resolvedEmpId,
+      bundle_employee_name: resolvedEmpName,
       status: status ? status.trim().toUpperCase() : 'ACTIVE',
       entry_date: date || new Date().toISOString().split('T')[0]
     });
@@ -91,7 +103,7 @@ router.put('/:id', async (req, res) => {
       return sendError(res, 'School not found', 404);
     }
 
-    const { code, name, address, board_type, curriculum, status } = req.body;
+    const { code, name, address, board_type, curriculum, status, bundle_employee_id, bundle_employee_name } = req.body;
 
     // Check duplicate code if changed
     if (code && code.trim().toUpperCase() !== school.code) {
@@ -104,12 +116,32 @@ router.put('/:id', async (req, res) => {
     const oldName = school.name;
     const nextName = name ? name.trim() : school.name;
 
+    let resolvedEmpId = school.bundle_employee_id;
+    let resolvedEmpName = school.bundle_employee_name;
+    if (bundle_employee_id !== undefined) {
+      if (bundle_employee_id === null || bundle_employee_id === '') {
+        resolvedEmpId = null;
+        resolvedEmpName = null;
+      } else {
+        const parsedId = parseInt(bundle_employee_id);
+        const emp = !isNaN(parsedId) ? await User.findByPk(parsedId) : null;
+        if (emp) {
+          resolvedEmpId = emp.id;
+          resolvedEmpName = emp.name;
+        }
+      }
+    } else if (bundle_employee_name !== undefined) {
+      resolvedEmpName = bundle_employee_name ? bundle_employee_name.trim() : null;
+    }
+
     await school.update({
       code: code ? code.trim().toUpperCase() : school.code,
       name: nextName,
       address: address !== undefined ? address : school.address,
       board_type: board_type ? board_type.trim().toUpperCase() : school.board_type,
       curriculum: curriculum ? curriculum.trim() : school.curriculum,
+      bundle_employee_id: resolvedEmpId,
+      bundle_employee_name: resolvedEmpName,
       status: status ? status.trim().toUpperCase() : school.status
     });
 

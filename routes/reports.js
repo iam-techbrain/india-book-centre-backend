@@ -3,7 +3,7 @@ const router = express.Router();
 const { Op } = require('sequelize');
 const { Item, School, Student, StudentItem, ItemStockLog, BookBundle, BookBundleItem } = require('../models');
 const { sendSuccess, sendError } = require('../utils/response');
-const { resolveItemStatus } = require('../utils/studentItemsHelper');
+const { resolveItemStatus, getStudentItemsMap, normalizeChecklistWithStatus, summarizeChecklistStatuses } = require('../utils/studentItemsHelper');
 
 // School-wise Books Report: Total Books, Remaining Stock (from Bundles), Sold Books, Due Books
 router.get('/school-books', async (req, res) => {
@@ -678,6 +678,381 @@ router.get('/bundle-students', async (req, res) => {
   } catch (error) {
     console.error('[Reports Route Error - Bundle Students]:', error);
     return sendError(res, 'Failed to fetch bundle-wise student report', 500, error.message);
+  }
+});
+
+// Student-Wise Report: Complete per-student items, payment mode, fees, and status breakdown
+router.get('/student-wise', async (req, res) => {
+  try {
+    const {
+      school_id,
+      class_id,
+      section_id,
+      payment_status,
+      payment_mode,
+      start_date,
+      end_date,
+      search
+    } = req.query;
+
+    const andConditions = [];
+    if (school_id && school_id !== 'ALL') {
+      const parsedSid = parseInt(school_id);
+      if (!isNaN(parsedSid)) andConditions.push({ school_id: parsedSid });
+    }
+    if (class_id) {
+      const parsedCid = parseInt(class_id.toString().replace(/[^0-9]/g, ''));
+      if (!isNaN(parsedCid)) andConditions.push({ class_id: parsedCid });
+    }
+    if (section_id) {
+      const secStr = section_id.toString().trim().toUpperCase();
+      const secMap = { '1': 'A', '2': 'B', '3': 'C', '4': 'D' };
+      andConditions.push({ section: secMap[secStr] || secStr });
+    }
+    if (payment_status && payment_status !== 'ALL') {
+      andConditions.push({ payment_status: payment_status.trim().toUpperCase() });
+    }
+    if (payment_mode && payment_mode !== 'ALL') {
+      andConditions.push({ payment_mode: payment_mode.trim().toUpperCase() });
+    }
+    if (start_date && end_date) {
+      andConditions.push({ entry_date: { [Op.between]: [start_date, end_date] } });
+    } else if (start_date) {
+      andConditions.push({ entry_date: { [Op.gte]: start_date } });
+    } else if (end_date) {
+      andConditions.push({ entry_date: { [Op.lte]: end_date } });
+    }
+    if (search && search.trim() !== '') {
+      const q = `%${search.trim()}%`;
+      andConditions.push({
+        [Op.or]: [
+          { student_name: { [Op.like]: q } },
+          { student_id: { [Op.like]: q } },
+          { father_name: { [Op.like]: q } },
+          { school_name: { [Op.like]: q } },
+          { transaction_no: { [Op.like]: q } }
+        ]
+      });
+    }
+
+    const whereClause = andConditions.length > 0 ? { [Op.and]: andConditions } : {};
+    const students = await Student.findAll({
+      where: whereClause,
+      order: [['entry_date', 'DESC'], ['school_name', 'ASC'], ['class_id', 'ASC'], ['student_name', 'ASC']]
+    });
+
+    const studentItemsMap = await getStudentItemsMap(students.map((s) => s.id));
+
+    const summary = {
+      total_students: students.length,
+      total_gross: 0,
+      total_concession: 0,
+      total_net_payable: 0,
+      total_paid: 0,
+      total_due: 0,
+      paid_count: 0,
+      partial_count: 0,
+      unpaid_count: 0,
+      total_issued_qty: 0,
+      total_pending_qty: 0,
+      total_declined_qty: 0,
+      payment_mode_totals: {}
+    };
+
+    const studentRows = students.map((s) => {
+      const items = normalizeChecklistWithStatus(
+        studentItemsMap.get(s.id) || [],
+        new Set(),
+        s.bundle_id ? { id: s.bundle_id, bundle_code: s.bundle_code } : null
+      );
+      const counts = summarizeChecklistStatuses(items);
+      const issuedQty = items
+        .filter((it) => it.item_status === 'ISSUED')
+        .reduce((sum, it) => sum + (parseInt(it.qty) || 1), 0);
+      const pendingQty = items
+        .filter((it) => it.item_status === 'PENDING')
+        .reduce((sum, it) => sum + (parseInt(it.qty) || 1), 0);
+      const declinedQty = items
+        .filter((it) => it.item_status === 'DECLINED')
+        .reduce((sum, it) => sum + (parseInt(it.qty) || 1), 0);
+
+      const gross = parseFloat(s.total_payment) || 0;
+      const conc = parseFloat(s.concession) || 0;
+      const net = parseFloat(s.net_payable) || 0;
+      const paid = parseFloat(s.paid_amount) || 0;
+      const due = parseFloat(s.due_amount) || 0;
+      const mode = (s.payment_mode || 'CASH').toUpperCase();
+      const payStatus = s.payment_status || 'UNPAID';
+
+      summary.total_gross += gross;
+      summary.total_concession += conc;
+      summary.total_net_payable += net;
+      summary.total_paid += paid;
+      summary.total_due += due;
+      summary.total_issued_qty += issuedQty;
+      summary.total_pending_qty += pendingQty;
+      summary.total_declined_qty += declinedQty;
+      if (payStatus === 'PAID') summary.paid_count += 1;
+      else if (payStatus === 'PARTIAL') summary.partial_count += 1;
+      else summary.unpaid_count += 1;
+
+      if (paid > 0) {
+        summary.payment_mode_totals[mode] = Math.round(((summary.payment_mode_totals[mode] || 0) + paid) * 100) / 100;
+      }
+
+      return {
+        id: s.id,
+        entry_date: s.entry_date,
+        school_id: s.school_id,
+        school_name: s.school_name,
+        class_id: s.class_id,
+        class_grade: s.class_grade,
+        section: s.section || 'A',
+        student_id: s.student_id,
+        student_name: s.student_name,
+        father_name: s.father_name,
+        email: s.email,
+        bundle_id: s.bundle_id || null,
+        bundle_code: s.bundle_code || null,
+        bundle_name: s.bundle_name || null,
+        total_payment: gross,
+        concession: conc,
+        concession_reason: s.concession_reason || '',
+        net_payable: net,
+        paid_amount: paid,
+        due_amount: due,
+        payment_status: payStatus,
+        payment_mode: mode,
+        transaction_no: s.transaction_no || '',
+        remarks: s.remarks || '',
+        issued_count: counts.issued_count,
+        pending_count: counts.pending_count,
+        declined_count: counts.declined_count,
+        issued_qty: issuedQty,
+        pending_qty: pendingQty,
+        declined_qty: declinedQty,
+        items_checklist: items
+      };
+    });
+
+    summary.total_gross = Math.round(summary.total_gross * 100) / 100;
+    summary.total_concession = Math.round(summary.total_concession * 100) / 100;
+    summary.total_net_payable = Math.round(summary.total_net_payable * 100) / 100;
+    summary.total_paid = Math.round(summary.total_paid * 100) / 100;
+    summary.total_due = Math.round(summary.total_due * 100) / 100;
+
+    return sendSuccess(res, { summary, students: studentRows }, 'Student-wise report fetched successfully', 200);
+  } catch (error) {
+    console.error('[Reports Route Error - Student Wise]:', error);
+    return sendError(res, 'Failed to fetch student-wise report', 500, error.message);
+  }
+});
+
+// School-Wise Sale Report (Class-Wise & Date-Wise)
+router.get('/school-sales', async (req, res) => {
+  try {
+    const { school_id, class_id, start_date, end_date } = req.query;
+
+    const andConditions = [];
+    if (school_id && school_id !== 'ALL') {
+      const parsedSid = parseInt(school_id);
+      if (!isNaN(parsedSid)) andConditions.push({ school_id: parsedSid });
+    }
+    if (class_id) {
+      const parsedCid = parseInt(class_id.toString().replace(/[^0-9]/g, ''));
+      if (!isNaN(parsedCid)) andConditions.push({ class_id: parsedCid });
+    }
+    if (start_date && end_date) {
+      andConditions.push({ entry_date: { [Op.between]: [start_date, end_date] } });
+    } else if (start_date) {
+      andConditions.push({ entry_date: { [Op.gte]: start_date } });
+    } else if (end_date) {
+      andConditions.push({ entry_date: { [Op.lte]: end_date } });
+    }
+
+    const whereClause = andConditions.length > 0 ? { [Op.and]: andConditions } : {};
+    const students = await Student.findAll({
+      where: whereClause,
+      order: [['school_name', 'ASC'], ['class_id', 'ASC'], ['entry_date', 'DESC']],
+      raw: true
+    });
+
+    const studentIds = students.map((s) => s.id);
+    const allItems = studentIds.length > 0
+      ? await StudentItem.findAll({
+          where: { student_pk: studentIds },
+          attributes: ['student_pk', 'qty', 'status'],
+          raw: true
+        })
+      : [];
+
+    const issuedQtyByStudent = new Map();
+    for (const it of allItems) {
+      if (resolveItemStatus(it) === 'ISSUED') {
+        const prev = issuedQtyByStudent.get(it.student_pk) || 0;
+        issuedQtyByStudent.set(it.student_pk, prev + (parseInt(it.qty) || 1));
+      }
+    }
+
+    const groupedMap = new Map();
+    const schoolMap = new Map();
+    const summary = {
+      total_schools: 0,
+      total_classes: 0,
+      total_students: students.length,
+      total_items_sold: 0,
+      total_gross: 0,
+      total_concession: 0,
+      total_net_sale: 0,
+      total_paid: 0,
+      total_due: 0,
+      payment_mode_totals: {}
+    };
+
+    const classSet = new Set();
+
+    for (const s of students) {
+      const sid = Number(s.school_id);
+      const cid = Number(s.class_id);
+      const sDate = s.entry_date || 'N/A';
+      const key = `${sid}::${cid}::${sDate}`;
+
+      const itemsSold = issuedQtyByStudent.get(s.id) || 0;
+      const gross = parseFloat(s.total_payment) || 0;
+      const conc = parseFloat(s.concession) || 0;
+      const net = parseFloat(s.net_payable) || 0;
+      const paid = parseFloat(s.paid_amount) || 0;
+      const due = parseFloat(s.due_amount) || 0;
+      const mode = (s.payment_mode || 'CASH').toUpperCase();
+
+      classSet.add(`${sid}::${cid}`);
+      summary.total_items_sold += itemsSold;
+      summary.total_gross += gross;
+      summary.total_concession += conc;
+      summary.total_net_sale += net;
+      summary.total_paid += paid;
+      summary.total_due += due;
+      if (paid > 0) {
+        summary.payment_mode_totals[mode] = Math.round(((summary.payment_mode_totals[mode] || 0) + paid) * 100) / 100;
+      }
+
+      if (!groupedMap.has(key)) {
+        groupedMap.set(key, {
+          school_id: sid,
+          school_name: s.school_name,
+          class_id: cid,
+          class_grade: s.class_grade || `Class ${cid}`,
+          sale_date: sDate,
+          students_count: 0,
+          items_sold_qty: 0,
+          gross_amount: 0,
+          concession_amount: 0,
+          net_sale_amount: 0,
+          paid_amount: 0,
+          due_amount: 0,
+          payment_modes: {}
+        });
+      }
+
+      const row = groupedMap.get(key);
+      row.students_count += 1;
+      row.items_sold_qty += itemsSold;
+      row.gross_amount += gross;
+      row.concession_amount += conc;
+      row.net_sale_amount += net;
+      row.paid_amount += paid;
+      row.due_amount += due;
+      if (paid > 0) {
+        row.payment_modes[mode] = Math.round(((row.payment_modes[mode] || 0) + paid) * 100) / 100;
+      }
+
+      if (!schoolMap.has(sid)) {
+        schoolMap.set(sid, {
+          school_id: sid,
+          school_name: s.school_name,
+          students_count: 0,
+          items_sold_qty: 0,
+          gross_amount: 0,
+          concession_amount: 0,
+          net_sale_amount: 0,
+          paid_amount: 0,
+          due_amount: 0,
+          classes_map: new Map()
+        });
+      }
+      const sch = schoolMap.get(sid);
+      sch.students_count += 1;
+      sch.items_sold_qty += itemsSold;
+      sch.gross_amount += gross;
+      sch.concession_amount += conc;
+      sch.net_sale_amount += net;
+      sch.paid_amount += paid;
+      sch.due_amount += due;
+
+      if (!sch.classes_map.has(cid)) {
+        sch.classes_map.set(cid, {
+          class_id: cid,
+          class_grade: s.class_grade || `Class ${cid}`,
+          students_count: 0,
+          items_sold_qty: 0,
+          gross_amount: 0,
+          concession_amount: 0,
+          net_sale_amount: 0,
+          paid_amount: 0,
+          due_amount: 0
+        });
+      }
+      const cls = sch.classes_map.get(cid);
+      cls.students_count += 1;
+      cls.items_sold_qty += itemsSold;
+      cls.gross_amount += gross;
+      cls.concession_amount += conc;
+      cls.net_sale_amount += net;
+      cls.paid_amount += paid;
+      cls.due_amount += due;
+    }
+
+    const rows = Array.from(groupedMap.values()).map((r) => ({
+      ...r,
+      gross_amount: Math.round(r.gross_amount * 100) / 100,
+      concession_amount: Math.round(r.concession_amount * 100) / 100,
+      net_sale_amount: Math.round(r.net_sale_amount * 100) / 100,
+      paid_amount: Math.round(r.paid_amount * 100) / 100,
+      due_amount: Math.round(r.due_amount * 100) / 100
+    }));
+
+    const schools = Array.from(schoolMap.values()).map((sch) => ({
+      school_id: sch.school_id,
+      school_name: sch.school_name,
+      students_count: sch.students_count,
+      items_sold_qty: sch.items_sold_qty,
+      gross_amount: Math.round(sch.gross_amount * 100) / 100,
+      concession_amount: Math.round(sch.concession_amount * 100) / 100,
+      net_sale_amount: Math.round(sch.net_sale_amount * 100) / 100,
+      paid_amount: Math.round(sch.paid_amount * 100) / 100,
+      due_amount: Math.round(sch.due_amount * 100) / 100,
+      classes: Array.from(sch.classes_map.values()).map((c) => ({
+        ...c,
+        gross_amount: Math.round(c.gross_amount * 100) / 100,
+        concession_amount: Math.round(c.concession_amount * 100) / 100,
+        net_sale_amount: Math.round(c.net_sale_amount * 100) / 100,
+        paid_amount: Math.round(c.paid_amount * 100) / 100,
+        due_amount: Math.round(c.due_amount * 100) / 100
+      }))
+    }));
+
+    summary.total_schools = schools.length;
+    summary.total_classes = classSet.size;
+    summary.total_gross = Math.round(summary.total_gross * 100) / 100;
+    summary.total_concession = Math.round(summary.total_concession * 100) / 100;
+    summary.total_net_sale = Math.round(summary.total_net_sale * 100) / 100;
+    summary.total_paid = Math.round(summary.total_paid * 100) / 100;
+    summary.total_due = Math.round(summary.total_due * 100) / 100;
+
+    return sendSuccess(res, { summary, schools, rows }, 'School-wise sale report fetched successfully', 200);
+  } catch (error) {
+    console.error('[Reports Route Error - School Sales]:', error);
+    return sendError(res, 'Failed to fetch school-wise sale report', 500, error.message);
   }
 });
 

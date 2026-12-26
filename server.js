@@ -17,6 +17,7 @@ const masterRoutes = require('./routes/masters');
 const reportRoutes = require('./routes/reports');
 const userRoutes = require('./routes/users');
 const bundleRoutes = require('./routes/bundles');
+const schoolAccountRoutes = require('./routes/schoolAccount');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -39,6 +40,7 @@ app.use('/api/masters', masterRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/bundles', bundleRoutes);
+app.use('/api/school-accounts', schoolAccountRoutes);
 
 // Interactive Swagger UI documentation
 app.use('/docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument, {

@@ -287,6 +287,19 @@ async function ensureSchemaColumns(sequelize) {
         allowNull: true
       });
     }
+    if (!studentsDesc.payment_mode) {
+      await queryInterface.addColumn('students', 'payment_mode', {
+        type: DataTypes.STRING,
+        allowNull: true,
+        defaultValue: 'CASH'
+      });
+    }
+    if (!studentsDesc.transaction_no) {
+      await queryInterface.addColumn('students', 'transaction_no', {
+        type: DataTypes.STRING,
+        allowNull: true
+      });
+    }
 
     // Repair legacy single-column UNIQUE constraints on students.school_id / students.student_id
     const [stuTableRows] = await sequelize.query(
@@ -425,6 +438,24 @@ async function ensureSchemaColumns(sequelize) {
     }
   } catch (err) {
     console.warn('Schema migration notice (student_items):', err.message);
+  }
+
+  try {
+    const schoolsDesc = await queryInterface.describeTable('schools');
+    if (!schoolsDesc.bundle_employee_id) {
+      await queryInterface.addColumn('schools', 'bundle_employee_id', {
+        type: DataTypes.INTEGER,
+        allowNull: true
+      });
+    }
+    if (!schoolsDesc.bundle_employee_name) {
+      await queryInterface.addColumn('schools', 'bundle_employee_name', {
+        type: DataTypes.STRING,
+        allowNull: true
+      });
+    }
+  } catch (err) {
+    console.warn('Schema migration notice (schools):', err.message);
   }
 
   // Drop deprecated tables replaced by the clean Items -> Bundles -> Students flow
