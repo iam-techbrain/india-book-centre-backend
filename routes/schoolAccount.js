@@ -285,7 +285,7 @@ router.get('/transactions', async (req, res) => {
   }
 });
 
-// Add a DEPOSIT (paisa dala) or EXPENSE (kharch kiya) entry to a school account
+// Add a DEPOSIT or EXPENSE entry to a school account
 router.post('/transactions', async (req, res) => {
   try {
     const {

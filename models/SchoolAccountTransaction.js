@@ -1,7 +1,7 @@
 const { DataTypes } = require('sequelize');
 const sequelize = require('../database');
 
-// School-wise financial ledger tracking deposits (kitna paisa dala) and expenses (kitna/kaha kharch hua)
+// School-wise financial ledger tracking deposits and expenses
 const SchoolAccountTransaction = sequelize.define('SchoolAccountTransaction', {
   id: {
     type: DataTypes.INTEGER,
