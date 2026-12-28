@@ -516,4 +516,100 @@ router.delete('/curriculums/:id', async (req, res) => {
   }
 });
 
+// Seed default records across all 6 master tables (non-destructive, idempotent)
+router.post('/seed', async (req, res) => {
+  try {
+    let addedCount = 0;
+
+    const itemTypes = [
+      { name: 'BOOK', description: 'Textbooks and academic books' },
+      { name: 'COPY', description: 'Notebooks and writing copies' },
+      { name: 'PEN', description: 'Pens and writing instruments' },
+      { name: 'STATIONERY', description: 'School stationery and supplies' }
+    ];
+    for (const entry of itemTypes) {
+      const [, created] = await ItemType.findOrCreate({
+        where: { name: entry.name },
+        defaults: entry
+      });
+      if (created) addedCount++;
+    }
+
+    for (let num = 1; num <= 12; num++) {
+      const [, created] = await ClassGrade.findOrCreate({
+        where: { class_number: num },
+        defaults: { name: `Class ${num}`, class_number: num }
+      });
+      if (created) addedCount++;
+    }
+
+    const subjects = [
+      { name: 'Hindi', code: 'HIN' },
+      { name: 'English', code: 'ENG' },
+      { name: 'Mathematics', code: 'MATH' },
+      { name: 'Science', code: 'SCI' },
+      { name: 'Social Science', code: 'SST' },
+      { name: 'Computer', code: 'COMP' }
+    ];
+    for (const entry of subjects) {
+      const [, created] = await Subject.findOrCreate({
+        where: { name: entry.name },
+        defaults: entry
+      });
+      if (created) addedCount++;
+    }
+
+    const publishers = [
+      { name: 'NCERT', type: 'PUBLISHER' },
+      { name: 'SCERT', type: 'PUBLISHER' },
+      { name: 'Classmate', type: 'PUBLISHER' },
+      { name: 'Reynolds', type: 'PUBLISHER' }
+    ];
+    for (const entry of publishers) {
+      const [, created] = await AuthorPublisher.findOrCreate({
+        where: { name: entry.name },
+        defaults: entry
+      });
+      if (created) addedCount++;
+    }
+
+    const boards = [
+      { name: 'CBSE', code: 'CBSE' },
+      { name: 'ICSE', code: 'ICSE' },
+      { name: 'STATE BOARD', code: 'STATE' }
+    ];
+    for (const entry of boards) {
+      const [, created] = await BoardType.findOrCreate({
+        where: { name: entry.name },
+        defaults: entry
+      });
+      if (created) addedCount++;
+    }
+
+    const curriculums = [
+      { name: 'NCERT', description: 'National Curriculum Framework' },
+      { name: 'SCERT', description: 'State Curriculum Framework' },
+      { name: 'Private Publisher', description: 'Private Independent Publishers' }
+    ];
+    for (const entry of curriculums) {
+      const [, created] = await Curriculum.findOrCreate({
+        where: { name: entry.name },
+        defaults: entry
+      });
+      if (created) addedCount++;
+    }
+
+    return sendSuccess(
+      res,
+      { added_count: addedCount },
+      addedCount > 0
+        ? `Default masters seeded successfully (${addedCount} new records added).`
+        : 'All default master records already exist.',
+      200
+    );
+  } catch (err) {
+    return sendError(res, 'Failed to seed default masters', 500, err.message);
+  }
+});
+
 module.exports = router;
