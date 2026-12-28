@@ -9,6 +9,7 @@ const ItemStockLog = require('./ItemStockLog');
 const Student = require('./Student');
 const StudentItem = require('./StudentItem');
 const SchoolAccountTransaction = require('./SchoolAccountTransaction');
+const AppSetting = require('./AppSetting');
 const {
   ItemType,
   ClassGrade,
@@ -31,6 +32,7 @@ module.exports = {
   Student,
   StudentItem,
   SchoolAccountTransaction,
+  AppSetting,
   ItemType,
   ClassGrade,
   Subject,

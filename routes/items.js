@@ -233,6 +233,7 @@ router.get('/template', (req, res) => {
       {
         "Item-Code": "BK-C1-01",
         "Item-Name": "Marigold (English)",
+        "Short-Name": "Marigold Eng",
         "Item-Type": "BOOK",
         "Class": 1,
         "Subject": "English",
@@ -245,6 +246,7 @@ router.get('/template', (req, res) => {
       {
         "Item-Code": "COPY-C1-01",
         "Item-Name": "4-Line English Notebook (120 Pgs)",
+        "Short-Name": "4-Line Copy",
         "Item-Type": "COPY",
         "Class": 1,
         "Subject": "",
@@ -257,6 +259,7 @@ router.get('/template', (req, res) => {
       {
         "Item-Code": "PEN-01",
         "Item-Name": "Tri-Grip Blue Ball Pen Box (10 Pcs)",
+        "Short-Name": "Blue Pen Box",
         "Item-Type": "PEN",
         "Class": 1,
         "Subject": "",
@@ -272,6 +275,7 @@ router.get('/template', (req, res) => {
     ws['!cols'] = [
       { wch: 14 },
       { wch: 34 },
+      { wch: 18 },
       { wch: 12 },
       { wch: 10 },
       { wch: 16 },
@@ -379,6 +383,7 @@ router.post('/', async (req, res) => {
     const {
       item_code,
       name,
+      short_name,
       title,
       item_type,
       class_id,
@@ -416,6 +421,7 @@ router.post('/', async (req, res) => {
     const newItem = await Item.create({
       item_code: actualCode,
       name: actualName,
+      short_name: short_name ? short_name.trim() : null,
       item_type: item_type ? item_type.trim().toUpperCase() : 'BOOK',
       class_id: classInfo.classId,
       class_grade: classInfo.classGrade,
@@ -458,6 +464,7 @@ router.put('/:id', async (req, res) => {
     const {
       item_code,
       name,
+      short_name,
       item_type,
       class_id,
       class_grade,
@@ -503,6 +510,7 @@ router.put('/:id', async (req, res) => {
     await item.update({
       item_code: item_code ? item_code.trim().toUpperCase() : item.item_code,
       name: name ? name.trim() : item.name,
+      short_name: short_name !== undefined ? (short_name ? short_name.trim() : null) : item.short_name,
       item_type: item_type ? item_type.trim().toUpperCase() : item.item_type,
       class_id: classInfo ? classInfo.classId : item.class_id,
       class_grade: classInfo ? classInfo.classGrade : item.class_grade,
@@ -517,6 +525,13 @@ router.put('/:id', async (req, res) => {
       school_id: nextSchoolId,
       school_name: nextSchoolName
     });
+
+    if (short_name !== undefined) {
+      await Promise.all([
+        BookBundleItem.update({ short_name: item.short_name }, { where: { item_code: item.item_code } }),
+        StudentItem.update({ short_name: item.short_name }, { where: { item_code: item.item_code } })
+      ]);
+    }
 
     const updatedStock = parseInt(item.stock_qty) || 0;
     const stockDiff = updatedStock - previousStock;
@@ -651,6 +666,7 @@ router.post('/upload-excel', upload.single('file'), async (req, res) => {
 
       const code = (norm.itemcode || norm.bookcode || row['Item-Code'] || row['Item Code'] || row['Book Code'] || '').toString().trim().toUpperCase();
       const name = (norm.itemname || norm.booktitle || norm.name || norm.title || row['Item-Name'] || row['Item Name'] || '').toString().trim();
+      const shortName = (norm.shortname || norm.nickname || norm.billname || row['Short-Name'] || row['Short Name'] || row['Nick Name'] || '').toString().trim();
       const rawType = (norm.itemtype || norm.type || row['Item-Type'] || row['Item Type'] || '').toString().trim();
       const rawClass = norm.classid ?? norm.class ?? norm.grade ?? row['Class'] ?? row['Class ID'] ?? '';
       const rawSubject = (norm.subject || row['Subject'] || '').toString().trim();
@@ -777,6 +793,7 @@ router.post('/upload-excel', upload.single('file'), async (req, res) => {
         preparedRows.push({
           code,
           name,
+          short_name: shortName || null,
           item_type: matchedType.name,
           class_id: matchedClass.id,
           class_grade: matchedClass.name,
@@ -861,6 +878,7 @@ router.post('/upload-excel', upload.single('file'), async (req, res) => {
           const prevStock = parseInt(existing.stock_qty) || 0;
           await existing.update({
             name: itemRow.name,
+            short_name: itemRow.short_name !== null ? itemRow.short_name : existing.short_name,
             item_type: itemRow.item_type,
             class_id: itemRow.class_id,
             class_grade: itemRow.class_grade,
@@ -890,6 +908,7 @@ router.post('/upload-excel', upload.single('file'), async (req, res) => {
           const createdItem = await Item.create({
             item_code: itemRow.code,
             name: itemRow.name,
+            short_name: itemRow.short_name,
             item_type: itemRow.item_type,
             class_id: itemRow.class_id,
             class_grade: itemRow.class_grade,

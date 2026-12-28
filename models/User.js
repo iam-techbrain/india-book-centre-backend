@@ -51,6 +51,10 @@ const User = sequelize.define('User', {
     allowNull: true,
     defaultValue: []
   },
+  assigned_branding_uid: {
+    type: DataTypes.STRING,
+    allowNull: true
+  },
   reset_token: {
     type: DataTypes.STRING,
     allowNull: true

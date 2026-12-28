@@ -3,6 +3,7 @@ const router = express.Router();
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { User, School } = require('../models');
+const { resolveBrandingProfile, loadEmailSettingsJson, sendConfiguredEmail } = require('./settings');
 const { sendSuccess, sendError } = require('../utils/response');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'india-book-house-secret-key-2026';
@@ -34,7 +35,8 @@ router.post('/register', async (req, res) => {
       mobile_no,
       message_email,
       assigned_school_id,
-      assigned_class_ids
+      assigned_class_ids,
+      assigned_branding_uid
     } = req.body;
 
     if (!name || !email || !password) {
@@ -75,8 +77,11 @@ router.post('/register', async (req, res) => {
       message_email: message_email ? message_email.trim() : cleanEmail,
       assigned_school_id: schoolObj ? schoolObj.id : null,
       assigned_school_name: schoolObj ? schoolObj.name : null,
-      assigned_class_ids: classIds
+      assigned_class_ids: classIds,
+      assigned_branding_uid: assigned_branding_uid ? String(assigned_branding_uid).trim() : null
     });
+
+    const brandingProfile = await resolveBrandingProfile(newUser.assigned_branding_uid);
 
     // Generate JWT token valid for 7 days
     const token = jwt.sign(
@@ -85,7 +90,8 @@ router.post('/register', async (req, res) => {
         email: newUser.email,
         role: newUser.role,
         name: newUser.name,
-        assigned_school_id: newUser.assigned_school_id
+        assigned_school_id: newUser.assigned_school_id,
+        assigned_branding_uid: newUser.assigned_branding_uid || null
       },
       JWT_SECRET,
       { expiresIn: '7d' }
@@ -102,6 +108,8 @@ router.post('/register', async (req, res) => {
       assigned_school_id: newUser.assigned_school_id,
       assigned_school_name: newUser.assigned_school_name,
       assigned_class_ids: normalizeClassIds(newUser.assigned_class_ids),
+      assigned_branding_uid: newUser.assigned_branding_uid || null,
+      branding_profile: brandingProfile,
       token
     }, 'User registered successfully', 201);
   } catch (error) {
@@ -112,7 +120,7 @@ router.post('/register', async (req, res) => {
 // Authenticate user credentials and return JWT token
 router.post('/login', async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const { email, password, branding_profile_uid } = req.body;
 
     if (!email || !password) {
       return sendError(res, 'Email and password are required', 400);
@@ -132,6 +140,10 @@ router.post('/login', async (req, res) => {
       return sendError(res, 'Invalid email or password', 401);
     }
 
+    const requestedBrandingUid = branding_profile_uid ? String(branding_profile_uid).trim() : '';
+    const effectiveBrandingUid = requestedBrandingUid || user.assigned_branding_uid || null;
+    const brandingProfile = await resolveBrandingProfile(effectiveBrandingUid);
+
     // Generate authentication token
     const token = jwt.sign(
       {
@@ -139,7 +151,8 @@ router.post('/login', async (req, res) => {
         email: user.email,
         role: user.role,
         name: user.name,
-        assigned_school_id: user.assigned_school_id
+        assigned_school_id: user.assigned_school_id,
+        assigned_branding_uid: effectiveBrandingUid ? brandingProfile.uid : null
       },
       JWT_SECRET,
       { expiresIn: '7d' }
@@ -156,6 +169,8 @@ router.post('/login', async (req, res) => {
       assigned_school_id: user.assigned_school_id,
       assigned_school_name: user.assigned_school_name,
       assigned_class_ids: normalizeClassIds(user.assigned_class_ids),
+      assigned_branding_uid: effectiveBrandingUid ? brandingProfile.uid : null,
+      branding_profile: brandingProfile,
       token
     }, 'Login successful', 200);
   } catch (error) {
@@ -186,11 +201,31 @@ router.post('/forgot-password', async (req, res) => {
       reset_token_expiry: expiry
     });
 
+    let emailSent = false;
+    try {
+      const emailCfg = await loadEmailSettingsJson();
+      if (emailCfg.enable_forgot_password_email) {
+        const target = user.message_email || cleanEmail;
+        const mailRes = await sendConfiguredEmail({
+          to: target,
+          subject: 'Password Reset OTP',
+          text: `Your password reset OTP is ${resetOtp}. Valid for 15 minutes.`,
+          html: `<p>Hello <strong>${user.name}</strong>,</p><p>Your password reset verification code is: <strong style="font-size:18px;">${resetOtp}</strong></p><p>This code is valid for 15 minutes.</p>`
+        });
+        emailSent = Boolean(mailRes?.sent);
+      }
+    } catch (mailErr) {
+      console.warn('Forgot password email send failed:', mailErr.message);
+    }
+
     return sendSuccess(res, {
       resetCode: resetOtp,
       email: cleanEmail,
+      email_sent: emailSent,
       expiresIn: '15 minutes'
-    }, 'Password reset code generated successfully. Valid for 15 minutes.', 200);
+    }, emailSent
+      ? 'Password reset OTP sent to your registered email. Valid for 15 minutes.'
+      : 'Password reset code generated successfully. Valid for 15 minutes.', 200);
   } catch (error) {
     return sendError(res, 'Failed to generate reset code', 500, error.message);
   }

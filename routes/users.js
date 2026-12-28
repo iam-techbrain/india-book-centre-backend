@@ -33,6 +33,7 @@ router.get('/', async (req, res) => {
         'assigned_school_id',
         'assigned_school_name',
         'assigned_class_ids',
+        'assigned_branding_uid',
         'createdAt'
       ],
       order: [['id', 'ASC']]
@@ -63,7 +64,8 @@ router.post('/', async (req, res) => {
       mobile_no,
       address,
       assigned_school_id,
-      assigned_class_ids
+      assigned_class_ids,
+      assigned_branding_uid
     } = req.body;
 
     if (!name || !email || !password) {
@@ -97,7 +99,8 @@ router.post('/', async (req, res) => {
       message_email: cleanEmail,
       assigned_school_id: schoolObj ? schoolObj.id : null,
       assigned_school_name: schoolObj ? schoolObj.name : null,
-      assigned_class_ids: normalizeClassIds(assigned_class_ids)
+      assigned_class_ids: normalizeClassIds(assigned_class_ids),
+      assigned_branding_uid: assigned_branding_uid ? String(assigned_branding_uid).trim() : null
     });
 
     return sendSuccess(res, {
@@ -109,7 +112,8 @@ router.post('/', async (req, res) => {
       address: created.address,
       assigned_school_id: created.assigned_school_id,
       assigned_school_name: created.assigned_school_name,
-      assigned_class_ids: normalizeClassIds(created.assigned_class_ids)
+      assigned_class_ids: normalizeClassIds(created.assigned_class_ids),
+      assigned_branding_uid: created.assigned_branding_uid || null
     }, `User "${created.name}" created successfully`, 201);
   } catch (error) {
     return sendError(res, 'Failed to create user', 500, error.message);
@@ -132,7 +136,8 @@ router.put('/:id', async (req, res) => {
       mobile_no,
       address,
       assigned_school_id,
-      assigned_class_ids
+      assigned_class_ids,
+      assigned_branding_uid
     } = req.body;
 
     let nextEmail = user.email;
@@ -175,7 +180,10 @@ router.put('/:id', async (req, res) => {
       assigned_school_name: nextSchoolName,
       assigned_class_ids: assigned_class_ids !== undefined
         ? normalizeClassIds(assigned_class_ids)
-        : normalizeClassIds(user.assigned_class_ids)
+        : normalizeClassIds(user.assigned_class_ids),
+      assigned_branding_uid: assigned_branding_uid !== undefined
+        ? (assigned_branding_uid ? String(assigned_branding_uid).trim() : null)
+        : user.assigned_branding_uid
     });
 
     return sendSuccess(res, {
@@ -187,7 +195,8 @@ router.put('/:id', async (req, res) => {
       address: user.address,
       assigned_school_id: user.assigned_school_id,
       assigned_school_name: user.assigned_school_name,
-      assigned_class_ids: normalizeClassIds(user.assigned_class_ids)
+      assigned_class_ids: normalizeClassIds(user.assigned_class_ids),
+      assigned_branding_uid: user.assigned_branding_uid || null
     }, `User "${user.name}" updated successfully`, 200);
   } catch (error) {
     return sendError(res, 'Failed to update user', 500, error.message);

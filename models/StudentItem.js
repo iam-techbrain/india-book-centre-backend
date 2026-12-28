@@ -44,6 +44,10 @@ const StudentItem = sequelize.define('StudentItem', {
     type: DataTypes.STRING,
     allowNull: false
   },
+  short_name: {
+    type: DataTypes.STRING,
+    allowNull: true
+  },
   item_type: {
     type: DataTypes.STRING,
     defaultValue: 'BOOK'

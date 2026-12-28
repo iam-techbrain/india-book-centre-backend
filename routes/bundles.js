@@ -107,6 +107,7 @@ async function applyBundleToStudentRecord({ bundle, student, actorName = 'Staff'
       item_id: bItem.item_id || prevEntry.item_id || null,
       code,
       name: bItem.item_name || bItem.name,
+      short_name: bItem.short_name || null,
       item_type: bItem.item_type || 'BOOK',
       subject: bItem.subject || '-',
       source_type: 'BUNDLE',
@@ -351,6 +352,7 @@ router.post('/', async (req, res) => {
         item_id: item.id,
         item_code: item.item_code,
         name: item.name,
+        short_name: item.short_name || null,
         item_type: item.item_type,
         subject: item.subject || '-',
         price: parseFloat(item.price) || 0,
@@ -474,11 +476,14 @@ router.post('/:id/prepare', async (req, res) => {
       return sendError(res, 'Book bundle not found', 404);
     }
 
+    const rawItemQtys = req.body.item_quantities && typeof req.body.item_quantities === 'object'
+      ? req.body.item_quantities
+      : null;
     const addQty = parseInt(req.body.add_qty);
     const stockSource = req.body.stock_source || 'WAREHOUSE';
     const staffName = req.body.staff_name ? req.body.staff_name.toString().trim() : null;
 
-    if (isNaN(addQty) || addQty <= 0) {
+    if (!rawItemQtys && (isNaN(addQty) || addQty <= 0)) {
       await transaction.rollback();
       return sendError(res, 'Please enter a valid positive number of bundles to pack', 400);
     }
@@ -493,6 +498,101 @@ router.post('/:id/prepare', async (req, res) => {
       where: { bundle_id: bundle.id },
       transaction
     });
+
+    if (rawItemQtys) {
+      const normalizedMap = {};
+      for (const [k, v] of Object.entries(rawItemQtys)) {
+        const q = Math.max(0, parseInt(v) || 0);
+        if (q > 0) normalizedMap[k.toString().trim().toUpperCase()] = q;
+      }
+
+      const addedSummary = [];
+      let totalUnitsAdded = 0;
+      let minRemainingSets = Infinity;
+
+      for (const row of bundleItemRows) {
+        const code = (row.item_code || '').toString().trim().toUpperCase();
+        const unitAdd = normalizedMap[code] || 0;
+        let nextRem = parseInt(row.remaining_qty) || 0;
+
+        if (unitAdd > 0) {
+          const item = await Item.findByPk(row.item_id, { transaction });
+          if (!item) {
+            throw new Error(`Item "${row.item_name}" (${row.item_code}) no longer exists in inventory.`);
+          }
+          const warehouseStock = parseInt(item.stock_qty) || 0;
+          const deducted = Math.min(warehouseStock, unitAdd);
+          const shortage = Math.max(0, unitAdd - deducted);
+          const nextWarehouseStock = warehouseStock - deducted;
+
+          await item.update({ stock_qty: nextWarehouseStock }, { transaction });
+
+          if (deducted > 0 || shortage > 0) {
+            await ItemStockLog.create({
+              item_id: item.id,
+              item_code: item.item_code,
+              item_name: item.name,
+              action_type: 'DISPATCH_OUT',
+              qty_change: -deducted,
+              previous_stock: warehouseStock,
+              new_stock: nextWarehouseStock,
+              performed_by: extractActorName(req),
+              remarks: `Bundle extra items packed (${bundle.bundle_name}: ${item.name} +${unitAdd}) for ${school.name}${shortage > 0 ? ` | Stock Due: ${shortage}` : ''}${staffName ? ` | Staff: ${staffName}` : ''}`
+            }, { transaction });
+          }
+
+          nextRem += unitAdd;
+          await row.update({
+            prepared_qty: (parseInt(row.prepared_qty) || 0) + unitAdd,
+            remaining_qty: nextRem,
+            due_qty: (parseInt(row.due_qty) || 0) + shortage
+          }, { transaction });
+
+          addedSummary.push(`${row.item_name} +${unitAdd}`);
+          totalUnitsAdded += unitAdd;
+        }
+
+        const qtyPer = Math.max(1, parseInt(row.qty_per_bundle) || 1);
+        minRemainingSets = Math.min(minRemainingSets, Math.floor(nextRem / qtyPer));
+      }
+
+      if (totalUnitsAdded <= 0) {
+        await transaction.rollback();
+        return sendError(res, 'Please enter quantity > 0 for at least one item', 400);
+      }
+
+      const prevRem = parseInt(bundle.remaining_qty) || 0;
+      const nextBundleRem = minRemainingSets === Infinity ? prevRem : Math.max(0, minRemainingSets);
+
+      await bundle.update({
+        remaining_qty: nextBundleRem
+      }, { transaction });
+
+      await BookBundleLog.create({
+        bundle_id: bundle.id,
+        bundle_code: bundle.bundle_code,
+        bundle_name: bundle.bundle_name,
+        school_id: bundle.school_id,
+        school_name: bundle.school_name,
+        class_id: bundle.class_id,
+        class_grade: bundle.class_grade,
+        action_type: 'BUNDLE_PACKED',
+        qty_change: nextBundleRem - prevRem,
+        previous_qty: prevRem,
+        new_qty: nextBundleRem,
+        staff_name: staffName || null,
+        performed_by: extractActorName(req),
+        remarks: `Added specific items from ${stockSource}: ${addedSummary.join(', ')}`
+      }, { transaction });
+
+      await transaction.commit();
+      return sendSuccess(
+        res,
+        bundle,
+        `Added ${addedSummary.join(', ')} to "${bundle.bundle_name}". Ready sets: ${bundle.remaining_qty}`,
+        200
+      );
+    }
     const bundleItems = bundleItemRows.map((it) => ({
       item_id: it.item_id,
       item_code: it.item_code,

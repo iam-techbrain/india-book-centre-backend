@@ -205,6 +205,12 @@ async function ensureSchemaColumns(sequelize) {
 
   try {
     const itemsDesc = await queryInterface.describeTable('items');
+    if (!itemsDesc.short_name) {
+      await queryInterface.addColumn('items', 'short_name', {
+        type: DataTypes.STRING,
+        allowNull: true
+      });
+    }
     if (!itemsDesc.curriculum) {
       await queryInterface.addColumn('items', 'curriculum', {
         type: DataTypes.STRING,
@@ -402,6 +408,12 @@ async function ensureSchemaColumns(sequelize) {
         defaultValue: 0
       });
     }
+    if (!bundleItemsDesc.short_name) {
+      await queryInterface.addColumn('book_bundle_items', 'short_name', {
+        type: DataTypes.STRING,
+        allowNull: true
+      });
+    }
     if (!bundleItemsDesc.is_taxable) {
       await queryInterface.addColumn('book_bundle_items', 'is_taxable', {
         type: DataTypes.BOOLEAN,
@@ -434,6 +446,19 @@ async function ensureSchemaColumns(sequelize) {
         type: DataTypes.FLOAT,
         allowNull: false,
         defaultValue: 0
+      });
+    }
+    if (!studentItemsDesc.due_paid) {
+      await queryInterface.addColumn('student_items', 'due_paid', {
+        type: DataTypes.BOOLEAN,
+        allowNull: false,
+        defaultValue: false
+      });
+    }
+    if (!studentItemsDesc.short_name) {
+      await queryInterface.addColumn('student_items', 'short_name', {
+        type: DataTypes.STRING,
+        allowNull: true
       });
     }
   } catch (err) {

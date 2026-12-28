@@ -18,12 +18,11 @@ const reportRoutes = require('./routes/reports');
 const userRoutes = require('./routes/users');
 const bundleRoutes = require('./routes/bundles');
 const schoolAccountRoutes = require('./routes/schoolAccount');
+const settingsRoutes = require('./routes/settings');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
-const APP_NAME = (process.env.APP_NAME && process.env.APP_NAME.trim())
-  ? process.env.APP_NAME.trim()
-  : 'N/A';
+const APP_NAME = 'Book Distribute Management';
 
 // Application middlewares
 app.use(cors());
@@ -41,6 +40,7 @@ app.use('/api/reports', reportRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/bundles', bundleRoutes);
 app.use('/api/school-accounts', schoolAccountRoutes);
+app.use('/api/settings', settingsRoutes);
 
 // Interactive Swagger UI documentation
 app.use('/docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument, {
