@@ -20,6 +20,7 @@ const {
 const { sendSuccess, sendError } = require('../utils/response');
 const { extractActorName, recordStockLog } = require('../utils/inventoryStock');
 const { resolveItemStatus } = require('../utils/studentItemsHelper');
+const { invalidatePrefix } = require('../utils/cache');
 
 // Memory storage for Excel file uploads
 const upload = multer({
@@ -613,7 +614,7 @@ router.post('/upload-excel', upload.single('file'), async (req, res) => {
     ]);
 
     const itemTypeMap = new Map();
-    itemTypes.forEach((t) => itemTypeMap.set(t.name.trim().toUpperCase(), t));
+    itemTypes.forEach((t) => itemTypeMap.set(t.name.trim().toLowerCase(), t));
 
     const subjectMap = new Map();
     subjects.forEach((s) => {
@@ -654,8 +655,10 @@ router.post('/upload-excel', upload.single('file'), async (req, res) => {
     const preparedRows = [];
     const seenCodes = new Map();
     let totalNonEmptyRows = 0;
+    let autoCreatedMastersCount = 0;
 
-    rawRows.forEach((row, index) => {
+    for (let index = 0; index < rawRows.length; index++) {
+      const row = rawRows[index];
       const rowNumber = index + 2;
       const norm = {};
       Object.entries(row).forEach(([k, v]) => {
@@ -678,7 +681,7 @@ router.post('/upload-excel', upload.single('file'), async (req, res) => {
       const rawStock = norm.stockqty ?? norm.stock ?? row['Stock-Qty'] ?? row['Stock Qty'] ?? '';
 
       const isBlankRow = !code && !name && !rawType && String(rawClass).trim() === '' && !rawSubject && !rawAuthorPub && String(rawPrice).trim() === '' && String(rawStock).trim() === '';
-      if (isBlankRow) return;
+      if (isBlankRow) continue;
 
       totalNonEmptyRows += 1;
       const rowErrors = [];
@@ -706,66 +709,88 @@ router.post('/upload-excel', upload.single('file'), async (req, res) => {
         pushErr('Item Name', '', 'Item Name is required');
       }
 
-      // 1. Validate Item Type against ItemType Master
+      // 1. Resolve Item Type (case-insensitive; auto-create in Master if missing)
       let matchedType = null;
       if (!rawType) {
-        pushErr('Item Type', '', 'Item Type is required and must match Master Item Types');
+        pushErr('Item Type', '', 'Item Type is required');
       } else {
-        matchedType = itemTypeMap.get(rawType.toUpperCase()) || null;
+        const typeKey = rawType.trim().toLowerCase();
+        matchedType = itemTypeMap.get(typeKey) || null;
         if (!matchedType) {
-          pushErr('Item Type', rawType, `"${rawType}" does not exist in Master Item Types`);
+          matchedType = await ItemType.create({
+            name: rawType.trim().toUpperCase(),
+            description: 'Auto-created via Excel upload'
+          });
+          itemTypeMap.set(typeKey, matchedType);
+          autoCreatedMastersCount += 1;
         }
       }
 
-      // 2. Validate Class ID against ClassGrade Master
+      // 2. Resolve Class ID (case-insensitive; auto-create in Master if missing)
       let matchedClass = null;
       if (rawClass === undefined || rawClass === null || String(rawClass).trim() === '') {
-        pushErr('Class ID', '', 'Class ID is required and must match Master Classes');
+        pushErr('Class ID', '', 'Class ID is required');
       } else {
         matchedClass = findMatchingClass(rawClass);
         if (!matchedClass) {
-          pushErr('Class ID', String(rawClass), `"${rawClass}" does not exist in Master Classes`);
+          const classInfo = parseClassInfo(rawClass);
+          matchedClass = await ClassGrade.create({
+            name: classInfo.classGrade,
+            class_number: classInfo.classId
+          });
+          classes.push(matchedClass);
+          autoCreatedMastersCount += 1;
         }
       }
 
-      // 3. Validate Subject against Subject Master when provided
+      // 3. Resolve Subject (case-insensitive; auto-create in Master if missing)
       let resolvedSubject = null;
       if (rawSubject) {
-        const matchedSubject = subjectMap.get(rawSubject.toLowerCase()) || null;
+        const subjKey = rawSubject.trim().toLowerCase();
+        let matchedSubject = subjectMap.get(subjKey) || null;
         if (!matchedSubject) {
-          pushErr('Subject', rawSubject, `"${rawSubject}" does not exist in Master Subjects`);
-        } else {
-          resolvedSubject = matchedSubject.name;
+          matchedSubject = await Subject.create({
+            name: rawSubject.trim(),
+            code: rawSubject.trim().slice(0, 4).toUpperCase()
+          });
+          subjectMap.set(subjKey, matchedSubject);
+          autoCreatedMastersCount += 1;
         }
+        resolvedSubject = matchedSubject.name;
       }
 
-      // 4. Validate Author / Publisher against AuthorPublisher Master when provided
+      // 4. Resolve Author / Publisher (case-insensitive; auto-create in Master if missing)
       let resolvedAuthorPub = null;
       if (rawAuthorPub) {
-        const matchedPub = publisherMap.get(rawAuthorPub.toLowerCase()) || null;
+        const pubKey = rawAuthorPub.trim().toLowerCase();
+        let matchedPub = publisherMap.get(pubKey) || null;
         if (!matchedPub) {
-          pushErr('Author / Publisher', rawAuthorPub, `"${rawAuthorPub}" does not exist in Master Authors / Publishers`);
-        } else {
-          resolvedAuthorPub = matchedPub.name;
+          matchedPub = await AuthorPublisher.create({
+            name: rawAuthorPub.trim(),
+            type: 'PUBLISHER'
+          });
+          publisherMap.set(pubKey, matchedPub);
+          autoCreatedMastersCount += 1;
         }
+        resolvedAuthorPub = matchedPub.name;
       }
 
-      // Optional Curriculum / Board-Types check
+      // 5. Optional Curriculum / Board-Types (case-insensitive; auto-create in Master if missing)
       let resolvedCurriculum = curriculums[0]?.name || 'NCERT';
       if (rawCurriculum) {
-        if (curriculumMap.size > 0) {
-          const matchedCurr = curriculumMap.get(rawCurriculum.toLowerCase()) || null;
-          if (!matchedCurr) {
-            pushErr('Curriculum', rawCurriculum, `"${rawCurriculum}" does not exist in Master Curriculums`);
-          } else {
-            resolvedCurriculum = matchedCurr.name;
-          }
-        } else {
-          resolvedCurriculum = rawCurriculum;
+        const currKey = rawCurriculum.trim().toLowerCase();
+        let matchedCurr = curriculumMap.get(currKey) || null;
+        if (!matchedCurr) {
+          matchedCurr = await Curriculum.create({
+            name: rawCurriculum.trim().toUpperCase()
+          });
+          curriculumMap.set(currKey, matchedCurr);
+          autoCreatedMastersCount += 1;
         }
+        resolvedCurriculum = matchedCurr.name;
       } else if (rawBoardType) {
-        const matchedCurr = curriculumMap.get(rawBoardType.toLowerCase()) || null;
-        resolvedCurriculum = matchedCurr ? matchedCurr.name : rawBoardType;
+        const matchedCurr = curriculumMap.get(rawBoardType.trim().toLowerCase()) || null;
+        resolvedCurriculum = matchedCurr ? matchedCurr.name : rawBoardType.trim();
       }
 
       const parsedPrice = String(rawPrice).trim() === '' ? 0 : Number(rawPrice);
@@ -806,7 +831,11 @@ router.post('/upload-excel', upload.single('file'), async (req, res) => {
           stock_qty: parsedStock
         });
       }
-    });
+    }
+
+    if (autoCreatedMastersCount > 0) {
+      invalidatePrefix('masters');
+    }
 
     if (totalNonEmptyRows === 0) {
       return sendError(res, 'The uploaded Excel sheet has no data rows', 400);
