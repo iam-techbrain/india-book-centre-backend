@@ -231,45 +231,29 @@ router.get('/', async (req, res) => {
 router.get('/template', (req, res) => {
   try {
     const templateData = [
-      {
-        "Item-Code": "BK-C1-01",
-        "Item-Name": "Marigold (English)",
-        "Short-Name": "Marigold Eng",
-        "Item-Type": "BOOK",
-        "Class": 1,
-        "Subject": "English",
-        "Publisher": "NCERT",
-        "Board-Types": "CBSE",
-        "Price": 65,
-        "Tax-%": 0,
-        "Stock-Qty": 30
-      },
-      {
-        "Item-Code": "COPY-C1-01",
-        "Item-Name": "4-Line English Notebook (120 Pgs)",
-        "Short-Name": "4-Line Copy",
-        "Item-Type": "COPY",
-        "Class": 1,
-        "Subject": "",
-        "Publisher": "SCERT",
-        "Board-Types": "CBSE",
-        "Price": 40,
-        "Tax-%": 12,
-        "Stock-Qty": 100
-      },
-      {
-        "Item-Code": "PEN-01",
-        "Item-Name": "Tri-Grip Blue Ball Pen Box (10 Pcs)",
-        "Short-Name": "Blue Pen Box",
-        "Item-Type": "PEN",
-        "Class": 1,
-        "Subject": "",
-        "Publisher": "SCERT",
-        "Board-Types": "CBSE",
-        "Price": 60,
-        "Tax-%": 18,
-        "Stock-Qty": 80
-      }
+      // Class 1: 6 Books + 4 Optional Items
+      { "Item-Code": "BK-C1-01", "Item-Name": "Marigold (English)", "Short-Name": "C1 English", "Item-Type": "BOOK", "Class": 1, "Subject": "English", "Publisher": "NCERT", "Board-Types": "CBSE", "Price": 65, "Tax-%": 0, "Stock-Qty": 100 },
+      { "Item-Code": "BK-C1-02", "Item-Name": "Rimjhim (Hindi)", "Short-Name": "C1 Hindi", "Item-Type": "BOOK", "Class": 1, "Subject": "Hindi", "Publisher": "NCERT", "Board-Types": "CBSE", "Price": 65, "Tax-%": 0, "Stock-Qty": 100 },
+      { "Item-Code": "BK-C1-03", "Item-Name": "Math-Magic (Mathematics)", "Short-Name": "C1 Maths", "Item-Type": "BOOK", "Class": 1, "Subject": "Mathematics", "Publisher": "NCERT", "Board-Types": "CBSE", "Price": 70, "Tax-%": 0, "Stock-Qty": 100 },
+      { "Item-Code": "BK-C1-04", "Item-Name": "Looking Around (EVS)", "Short-Name": "C1 EVS", "Item-Type": "BOOK", "Class": 1, "Subject": "EVS", "Publisher": "NCERT", "Board-Types": "CBSE", "Price": 75, "Tax-%": 0, "Stock-Qty": 100 },
+      { "Item-Code": "BK-C1-05", "Item-Name": "Basic English Grammar", "Short-Name": "C1 Grammar", "Item-Type": "BOOK", "Class": 1, "Subject": "English", "Publisher": "SCERT", "Board-Types": "CBSE", "Price": 85, "Tax-%": 0, "Stock-Qty": 100 },
+      { "Item-Code": "BK-C1-06", "Item-Name": "General Knowledge Explorer", "Short-Name": "C1 GK", "Item-Type": "BOOK", "Class": 1, "Subject": "General Knowledge", "Publisher": "SCERT", "Board-Types": "CBSE", "Price": 80, "Tax-%": 0, "Stock-Qty": 100 },
+      { "Item-Code": "OPT-C1-01", "Item-Name": "4-Line English Notebook (120 Pgs)", "Short-Name": "C1 4-Line Copy", "Item-Type": "COPY", "Class": 1, "Subject": "", "Publisher": "SCERT", "Board-Types": "CBSE", "Price": 45, "Tax-%": 12, "Stock-Qty": 200 },
+      { "Item-Code": "OPT-C1-02", "Item-Name": "Square Box Maths Notebook (120 Pgs)", "Short-Name": "C1 Box Copy", "Item-Type": "COPY", "Class": 1, "Subject": "", "Publisher": "SCERT", "Board-Types": "CBSE", "Price": 45, "Tax-%": 12, "Stock-Qty": 200 },
+      { "Item-Code": "OPT-C1-03", "Item-Name": "Tri-Grip Blue Ball Pen Pack", "Short-Name": "C1 Pen Pack", "Item-Type": "PEN", "Class": 1, "Subject": "", "Publisher": "SCERT", "Board-Types": "CBSE", "Price": 60, "Tax-%": 18, "Stock-Qty": 150 },
+      { "Item-Code": "OPT-C1-04", "Item-Name": "Pencil Eraser Sharpener Kit", "Short-Name": "C1 Stationery", "Item-Type": "STATIONERY", "Class": 1, "Subject": "", "Publisher": "SCERT", "Board-Types": "CBSE", "Price": 50, "Tax-%": 18, "Stock-Qty": 150 },
+
+      // Class 2: 6 Books + 4 Optional Items
+      { "Item-Code": "BK-C2-01", "Item-Name": "Marigold Book 2 (English)", "Short-Name": "C2 English", "Item-Type": "BOOK", "Class": 2, "Subject": "English", "Publisher": "NCERT", "Board-Types": "CBSE", "Price": 70, "Tax-%": 0, "Stock-Qty": 100 },
+      { "Item-Code": "BK-C2-02", "Item-Name": "Rimjhim Bhag 2 (Hindi)", "Short-Name": "C2 Hindi", "Item-Type": "BOOK", "Class": 2, "Subject": "Hindi", "Publisher": "NCERT", "Board-Types": "CBSE", "Price": 70, "Tax-%": 0, "Stock-Qty": 100 },
+      { "Item-Code": "BK-C2-03", "Item-Name": "Math-Magic Book 2 (Mathematics)", "Short-Name": "C2 Maths", "Item-Type": "BOOK", "Class": 2, "Subject": "Mathematics", "Publisher": "NCERT", "Board-Types": "CBSE", "Price": 75, "Tax-%": 0, "Stock-Qty": 100 },
+      { "Item-Code": "BK-C2-04", "Item-Name": "Our Surroundings Book 2 (EVS)", "Short-Name": "C2 EVS", "Item-Type": "BOOK", "Class": 2, "Subject": "EVS", "Publisher": "NCERT", "Board-Types": "CBSE", "Price": 80, "Tax-%": 0, "Stock-Qty": 100 },
+      { "Item-Code": "BK-C2-05", "Item-Name": "English Grammar & Composition 2", "Short-Name": "C2 Grammar", "Item-Type": "BOOK", "Class": 2, "Subject": "English", "Publisher": "SCERT", "Board-Types": "CBSE", "Price": 90, "Tax-%": 0, "Stock-Qty": 100 },
+      { "Item-Code": "BK-C2-06", "Item-Name": "Computer & GK Basics 2", "Short-Name": "C2 GK/Comp", "Item-Type": "BOOK", "Class": 2, "Subject": "Computer", "Publisher": "SCERT", "Board-Types": "CBSE", "Price": 95, "Tax-%": 0, "Stock-Qty": 100 },
+      { "Item-Code": "OPT-C2-01", "Item-Name": "Single-Line Notebook (160 Pgs)", "Short-Name": "C2 Single Copy", "Item-Type": "COPY", "Class": 2, "Subject": "", "Publisher": "SCERT", "Board-Types": "CBSE", "Price": 50, "Tax-%": 12, "Stock-Qty": 200 },
+      { "Item-Code": "OPT-C2-02", "Item-Name": "Hindi 2-Line Notebook (160 Pgs)", "Short-Name": "C2 Hindi Copy", "Item-Type": "COPY", "Class": 2, "Subject": "", "Publisher": "SCERT", "Board-Types": "CBSE", "Price": 50, "Tax-%": 12, "Stock-Qty": 200 },
+      { "Item-Code": "OPT-C2-03", "Item-Name": "Smooth Gel Pen Pack (5 Pcs)", "Short-Name": "C2 Pen Pack", "Item-Type": "PEN", "Class": 2, "Subject": "", "Publisher": "SCERT", "Board-Types": "CBSE", "Price": 70, "Tax-%": 18, "Stock-Qty": 150 },
+      { "Item-Code": "OPT-C2-04", "Item-Name": "Drawing Book & Crayons Set", "Short-Name": "C2 Drawing Kit", "Item-Type": "STATIONERY", "Class": 2, "Subject": "", "Publisher": "SCERT", "Board-Types": "CBSE", "Price": 85, "Tax-%": 18, "Stock-Qty": 150 }
     ];
 
     const ws = XLSX.utils.json_to_sheet(templateData);

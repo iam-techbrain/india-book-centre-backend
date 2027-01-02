@@ -55,30 +55,19 @@ function parseSection(input) {
 router.get('/template', (req, res) => {
   try {
     const templateData = [
-      {
-        "Student-ID": "ENROL-C1-001",
-        "Student-Name": "Aarav Sharma",
-        "Father-Name": "Rajesh Sharma",
-        "Class": 1,
-        "Section": "A",
-        "Email-ID": "aarav@example.com"
-      },
-      {
-        "Student-ID": "ENROL-C1-002",
-        "Student-Name": "Diya Patel",
-        "Father-Name": "Suresh Patel",
-        "Class": 1,
-        "Section": "A",
-        "Email-ID": "diya@example.com"
-      },
-      {
-        "Student-ID": "ENROL-C2-001",
-        "Student-Name": "Rohan Gupta",
-        "Father-Name": "Anil Gupta",
-        "Class": 2,
-        "Section": "B",
-        "Email-ID": "rohan@example.com"
-      }
+      // Class 1: 5 Students
+      { "Student-ID": "ENROL-C1-001", "Student-Name": "Aarav Sharma", "Father-Name": "Rajesh Sharma", "Class": 1, "Section": "A", "Email-ID": "aarav.c1@example.com" },
+      { "Student-ID": "ENROL-C1-002", "Student-Name": "Diya Patel", "Father-Name": "Suresh Patel", "Class": 1, "Section": "A", "Email-ID": "diya.c1@example.com" },
+      { "Student-ID": "ENROL-C1-003", "Student-Name": "Vivaan Verma", "Father-Name": "Manoj Verma", "Class": 1, "Section": "A", "Email-ID": "vivaan.c1@example.com" },
+      { "Student-ID": "ENROL-C1-004", "Student-Name": "Ananya Singh", "Father-Name": "Vikram Singh", "Class": 1, "Section": "A", "Email-ID": "ananya.c1@example.com" },
+      { "Student-ID": "ENROL-C1-005", "Student-Name": "Kabir Khan", "Father-Name": "Imran Khan", "Class": 1, "Section": "A", "Email-ID": "kabir.c1@example.com" },
+
+      // Class 2: 5 Students
+      { "Student-ID": "ENROL-C2-001", "Student-Name": "Rohan Gupta", "Father-Name": "Anil Gupta", "Class": 2, "Section": "A", "Email-ID": "rohan.c2@example.com" },
+      { "Student-ID": "ENROL-C2-002", "Student-Name": "Meera Nair", "Father-Name": "Ramesh Nair", "Class": 2, "Section": "A", "Email-ID": "meera.c2@example.com" },
+      { "Student-ID": "ENROL-C2-003", "Student-Name": "Arjun Mehta", "Father-Name": "Deepak Mehta", "Class": 2, "Section": "A", "Email-ID": "arjun.c2@example.com" },
+      { "Student-ID": "ENROL-C2-004", "Student-Name": "Sara Ali", "Father-Name": "Tariq Ali", "Class": 2, "Section": "A", "Email-ID": "sara.c2@example.com" },
+      { "Student-ID": "ENROL-C2-005", "Student-Name": "Reyansh Joshi", "Father-Name": "Nitin Joshi", "Class": 2, "Section": "A", "Email-ID": "reyansh.c2@example.com" }
     ];
 
     const ws = XLSX.utils.json_to_sheet(templateData);
