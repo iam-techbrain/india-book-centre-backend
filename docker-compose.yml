@@ -1,15 +1,4 @@
 services:
-  redis:
-    image: redis:7-alpine
-    container_name: india-book-house-redis
-    restart: unless-stopped
-    command: redis-server --maxmemory 64mb --maxmemory-policy allkeys-lru --save ""
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 15s
-      timeout: 5s
-      retries: 3
-
   india-book-house-api:
     build:
       context: .
@@ -18,11 +7,11 @@ services:
         APP_NAME: ${APP_NAME:-India Book Centre}
     container_name: india-book-house-backend
     restart: unless-stopped
-    depends_on:
-      redis:
-        condition: service_healthy
+    # Shared Redis (datacenter-redis) ko host ke port 6379 par access karne ke liye
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
-      # Host:Container (Mapped host port 5001 -> container port 5000)
+      # Host:Container (Mapped host port 5002 -> container port 5000)
       - "5002:5000"
     environment:
       - NODE_ENV=production
@@ -30,9 +19,10 @@ services:
       - APP_NAME=${APP_NAME:-India Book Centre}
       - JWT_SECRET=${JWT_SECRET:-india-book-house-secret-key-2026-production}
       - DATABASE_URL=${DATABASE_URL:-}
-      - REDIS_URL=${REDIS_URL:-redis://redis:6379}
+      # Shared Redis connection (DB 0 = India Book Centre)
+      - REDIS_URL=${DOCKER_REDIS_URL:-redis://host.docker.internal:6379/0}
     volumes:
-      # Persistent SQLite database storage on host machine
+      # Persistent SQLite fallback storage on host machine
       - ./data:/app/data
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:5000/api/health || exit 1"]
