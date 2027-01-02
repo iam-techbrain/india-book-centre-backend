@@ -21,9 +21,6 @@ services:
       - DATABASE_URL=${DATABASE_URL:-}
       # Shared Redis connection (DB 0 = India Book Centre)
       - REDIS_URL=${DOCKER_REDIS_URL:-redis://host.docker.internal:6379/0}
-    volumes:
-      # Persistent SQLite fallback storage on host machine
-      - ./data:/app/data
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:5000/api/health || exit 1"]
       interval: 30s
