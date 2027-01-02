@@ -307,72 +307,74 @@ async function ensureSchemaColumns(sequelize) {
       });
     }
 
-    // Repair legacy single-column UNIQUE constraints on students.school_id / students.student_id
-    const [stuTableRows] = await sequelize.query(
-      "SELECT sql FROM sqlite_master WHERE type='table' AND name='students'"
-    );
-    const stuSql = stuTableRows?.[0]?.sql || '';
-    if (/`school_id`\s+INTEGER\s+NOT\s+NULL\s+UNIQUE/i.test(stuSql) || /`student_id`\s+VARCHAR\(\d+\)\s+NOT\s+NULL\s+UNIQUE/i.test(stuSql)) {
-      await sequelize.query('PRAGMA foreign_keys = OFF');
-      await sequelize.transaction(async (t) => {
-        await sequelize.query(`
-          CREATE TABLE students_rebuilt (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            entry_date DATE NOT NULL,
-            school_id INTEGER NOT NULL,
-            school_name VARCHAR(255) NOT NULL,
-            program VARCHAR(255),
-            class_id INTEGER NOT NULL,
-            class_grade VARCHAR(255) NOT NULL,
-            section_id INTEGER NOT NULL DEFAULT 1,
-            section VARCHAR(255) DEFAULT 'A',
-            book_category VARCHAR(255) DEFAULT 'NCERT',
-            bundle_id INTEGER,
-            bundle_code VARCHAR(255),
-            bundle_name VARCHAR(255),
-            student_id VARCHAR(255) NOT NULL,
-            student_name VARCHAR(255) NOT NULL,
-            father_name VARCHAR(255),
-            email VARCHAR(255),
-            total_payment FLOAT NOT NULL DEFAULT 0,
-            concession FLOAT NOT NULL DEFAULT 0,
-            concession_reason VARCHAR(255),
-            net_payable FLOAT NOT NULL DEFAULT 0,
-            paid_amount FLOAT NOT NULL DEFAULT 0,
-            due_amount FLOAT NOT NULL DEFAULT 0,
-            payment_status VARCHAR(255) DEFAULT 'UNPAID',
-            delivery_status VARCHAR(255) DEFAULT 'PENDING',
-            remarks TEXT,
-            createdAt DATETIME NOT NULL,
-            updatedAt DATETIME NOT NULL
-          )
-        `, { transaction: t });
+    // Repair legacy single-column UNIQUE constraints on students.school_id / students.student_id (SQLite only)
+    if (sequelize.getDialect() === 'sqlite') {
+      const [stuTableRows] = await sequelize.query(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='students'"
+      );
+      const stuSql = stuTableRows?.[0]?.sql || '';
+      if (/`school_id`\s+INTEGER\s+NOT\s+NULL\s+UNIQUE/i.test(stuSql) || /`student_id`\s+VARCHAR\(\d+\)\s+NOT\s+NULL\s+UNIQUE/i.test(stuSql)) {
+        await sequelize.query('PRAGMA foreign_keys = OFF');
+        await sequelize.transaction(async (t) => {
+          await sequelize.query(`
+            CREATE TABLE students_rebuilt (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              entry_date DATE NOT NULL,
+              school_id INTEGER NOT NULL,
+              school_name VARCHAR(255) NOT NULL,
+              program VARCHAR(255),
+              class_id INTEGER NOT NULL,
+              class_grade VARCHAR(255) NOT NULL,
+              section_id INTEGER NOT NULL DEFAULT 1,
+              section VARCHAR(255) DEFAULT 'A',
+              book_category VARCHAR(255) DEFAULT 'NCERT',
+              bundle_id INTEGER,
+              bundle_code VARCHAR(255),
+              bundle_name VARCHAR(255),
+              student_id VARCHAR(255) NOT NULL,
+              student_name VARCHAR(255) NOT NULL,
+              father_name VARCHAR(255),
+              email VARCHAR(255),
+              total_payment FLOAT NOT NULL DEFAULT 0,
+              concession FLOAT NOT NULL DEFAULT 0,
+              concession_reason VARCHAR(255),
+              net_payable FLOAT NOT NULL DEFAULT 0,
+              paid_amount FLOAT NOT NULL DEFAULT 0,
+              due_amount FLOAT NOT NULL DEFAULT 0,
+              payment_status VARCHAR(255) DEFAULT 'UNPAID',
+              delivery_status VARCHAR(255) DEFAULT 'PENDING',
+              remarks TEXT,
+              createdAt DATETIME NOT NULL,
+              updatedAt DATETIME NOT NULL
+            )
+          `, { transaction: t });
 
-        await sequelize.query(`
-          INSERT INTO students_rebuilt (
-            id, entry_date, school_id, school_name, program, class_id, class_grade,
-            section_id, section, book_category, bundle_id, bundle_code, bundle_name,
-            student_id, student_name, father_name, email, total_payment, concession,
-            concession_reason, net_payable, paid_amount, due_amount, payment_status,
-            delivery_status, remarks, createdAt, updatedAt
-          )
-          SELECT
-            id, entry_date, school_id, school_name, program, class_id, class_grade,
-            section_id, section, book_category, bundle_id, bundle_code, bundle_name,
-            student_id, student_name, father_name, email, total_payment, concession,
-            concession_reason, net_payable, paid_amount, due_amount, payment_status,
-            delivery_status, remarks, createdAt, updatedAt
-          FROM students
-        `, { transaction: t });
+          await sequelize.query(`
+            INSERT INTO students_rebuilt (
+              id, entry_date, school_id, school_name, program, class_id, class_grade,
+              section_id, section, book_category, bundle_id, bundle_code, bundle_name,
+              student_id, student_name, father_name, email, total_payment, concession,
+              concession_reason, net_payable, paid_amount, due_amount, payment_status,
+              delivery_status, remarks, createdAt, updatedAt
+            )
+            SELECT
+              id, entry_date, school_id, school_name, program, class_id, class_grade,
+              section_id, section, book_category, bundle_id, bundle_code, bundle_name,
+              student_id, student_name, father_name, email, total_payment, concession,
+              concession_reason, net_payable, paid_amount, due_amount, payment_status,
+              delivery_status, remarks, createdAt, updatedAt
+            FROM students
+          `, { transaction: t });
 
-        await sequelize.query('DROP TABLE students', { transaction: t });
-        await sequelize.query('ALTER TABLE students_rebuilt RENAME TO students', { transaction: t });
-        await sequelize.query(
-          'CREATE UNIQUE INDEX IF NOT EXISTS students_school_id_student_id ON students (school_id, student_id)',
-          { transaction: t }
-        );
-      });
-      await sequelize.query('PRAGMA foreign_keys = ON');
+          await sequelize.query('DROP TABLE students', { transaction: t });
+          await sequelize.query('ALTER TABLE students_rebuilt RENAME TO students', { transaction: t });
+          await sequelize.query(
+            'CREATE UNIQUE INDEX IF NOT EXISTS students_school_id_student_id ON students (school_id, student_id)',
+            { transaction: t }
+          );
+        });
+        await sequelize.query('PRAGMA foreign_keys = ON');
+      }
     }
   } catch (err) {
     console.warn('Schema migration notice (students):', err.message);

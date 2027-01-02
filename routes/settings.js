@@ -1,7 +1,8 @@
 const express = require('express');
 const router = express.Router();
 const nodemailer = require('nodemailer');
-const { AppSetting } = require('../models');
+const { AppSetting, sequelize } = require('../models');
+const { getRedisInspection, flushAppCache } = require('../utils/cache');
 const { sendSuccess, sendError } = require('../utils/response');
 
 const DEFAULT_APP_NAME = 'Book Distribute Management';
@@ -330,6 +331,37 @@ router.post('/email/test', async (req, res) => {
     return sendSuccess(res, { to: targetEmail }, `Test email sent to ${targetEmail}`, 200);
   } catch (error) {
     return sendError(res, `Failed to send test email: ${error.message}`, 400, error.message);
+  }
+});
+
+// Live Database & Redis Cache inspection endpoint
+router.get('/cache-status', async (req, res) => {
+  try {
+    const dbStart = Date.now();
+    await sequelize.query('SELECT 1');
+    const dbLatencyMs = Date.now() - dbStart;
+    const redisInfo = await getRedisInspection();
+
+    return sendSuccess(res, {
+      database: {
+        connected: true,
+        dialect: sequelize.getDialect(),
+        latency_ms: dbLatencyMs
+      },
+      redis: redisInfo
+    }, 'System & Redis cache status fetched', 200);
+  } catch (error) {
+    return sendError(res, 'Failed to fetch cache status', 500, error.message);
+  }
+});
+
+// Flush all cached Redis keys (ibc:*)
+router.post('/cache-flush', async (req, res) => {
+  try {
+    const deletedCount = await flushAppCache();
+    return sendSuccess(res, { deleted_keys: deletedCount }, `Cleared ${deletedCount} cached key(s)`, 200);
+  } catch (error) {
+    return sendError(res, 'Failed to flush Redis cache', 500, error.message);
   }
 });
 
